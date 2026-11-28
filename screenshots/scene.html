@@ -1,0 +1,97 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>loading</title>
+  <link rel="stylesheet" href="scene.css">
+</head>
+<body>
+  <div class="caption">
+    <h1 id="headline"></h1>
+    <p id="sub"></p>
+  </div>
+
+  <div class="browser">
+    <div class="tabstrip">
+      <div class="tab" data-tab="0">
+        <span class="fav fav-video"></span>
+        <span class="title" id="tabTitle0"></span>
+        <span class="capture" id="capture" hidden></span>
+      </div>
+      <div class="tab" data-tab="1">
+        <span class="fav fav-notes"></span>
+        <span class="title" id="tabTitle1"></span>
+      </div>
+      <div class="tab-plus">+</div>
+    </div>
+
+    <div class="toolbar">
+      <span class="nav">←</span>
+      <span class="nav">→</span>
+      <span class="nav">↻</span>
+      <div class="address" id="address"></div>
+      <div class="ext">
+        <img src="../icons/tabcorder-128.png" alt="">
+        <span class="badge" id="badge" hidden>REC</span>
+      </div>
+      <span class="nav">⋮</span>
+    </div>
+
+    <!-- Tab 0: a generic video page -->
+    <div class="page page-video" data-page="0">
+      <div class="main">
+        <div class="player">
+          <div class="sun"></div>
+          <div class="hill hill-a"></div>
+          <div class="hill hill-b"></div>
+          <div class="controls">
+            <span class="play"></span>
+            <span class="progress"><i></i></span>
+            <span class="time">12:34 / 28:10</span>
+          </div>
+        </div>
+        <div class="line w60 big"></div>
+        <div class="line w35"></div>
+      </div>
+      <div class="side">
+        <div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div>
+      </div>
+    </div>
+
+    <!-- Tab 1: a generic document page -->
+    <div class="page page-notes" data-page="1">
+      <div class="doc">
+        <div class="line dark w45 big"></div>
+        <div class="line dark w90"></div>
+        <div class="line dark w80"></div>
+        <div class="line dark w85"></div>
+        <div class="check"><i></i><div class="line dark w50"></div></div>
+        <div class="check"><i></i><div class="line dark w40"></div></div>
+        <div class="check"><i></i><div class="line dark w55"></div></div>
+        <div class="line dark w90"></div>
+        <div class="line dark w70"></div>
+        <div class="line dark w80"></div>
+        <div class="line dark w60"></div>
+      </div>
+    </div>
+
+    <!-- The real popup.html is rendered into this frame -->
+    <div class="popup-wrap" id="popupWrap" hidden>
+      <iframe id="popup" scrolling="no"></iframe>
+      <div class="highlight" id="highlight" hidden></div>
+    </div>
+
+    <div class="callout" id="callout" hidden></div>
+
+    <div class="download" id="download" hidden>
+      <div class="file-icon"></div>
+      <div>
+        <div class="file-name">tab-recording-2026-11-28_14-05-12.mp4</div>
+        <div class="file-meta" id="fileMeta"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="scene.js"></script>
+</body>
+</html>

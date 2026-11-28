@@ -150,4 +150,4 @@ Grants temporary access to the tab on which the user clicked the extension icon,
 ### Privacy policy URL
 
 Публичный адрес страницы с текстом из `docs/privacy-policy.md` (русская версия —
-`docs/privacy-policy.ru.md`). Перед публикацией подставьте контактный e-mail.
+`docs/privacy-policy.ru.md`).

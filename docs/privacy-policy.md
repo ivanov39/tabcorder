@@ -72,4 +72,4 @@ If this policy changes, the updated version will be published at this address wi
 
 ## Contact
 
-Questions about this policy: `<contact email>`
+Questions about this policy: <gruflab@gmail.com>
