@@ -1,8 +1,20 @@
-// Service worker: хранит состояние, управляет offscreen-документом и сохраняет файл.
-// Сама запись живёт в offscreen.html — он не выгружается, пока идёт запись.
+// Service worker: keeps the state, manages the offscreen document and saves the file.
+// The recording itself lives in offscreen.html, which stays loaded while recording.
+//
+// Errors are passed around as { key, detail } objects, where key is a message
+// name from _locales; the popup translates them.
 
 const OFFSCREEN_URL = 'offscreen.html';
 const IDLE_STATE = { recording: false };
+
+function appError(key, detail) {
+  return { key, detail };
+}
+
+function toErrorPayload(e) {
+  if (e?.key) return { key: e.key, detail: e.detail };
+  return { key: 'errUnknown', detail: e?.message || String(e) };
+}
 
 async function getState() {
   const { state } = await chrome.storage.session.get('state');
@@ -29,7 +41,7 @@ async function ensureOffscreen() {
   await chrome.offscreen.createDocument({
     url: OFFSCREEN_URL,
     reasons: ['USER_MEDIA'],
-    justification: 'Запись видео и звука вкладки, а также микрофона',
+    justification: 'Recording tab video, tab audio and the microphone',
   });
 }
 
@@ -43,15 +55,23 @@ function toOffscreen(message) {
   return chrome.runtime.sendMessage({ ...message, target: 'offscreen' });
 }
 
+// Releases the recording Blob and its temporary files, then closes the offscreen document.
+async function releaseOffscreen() {
+  try {
+    await toOffscreen({ type: 'release' });
+  } catch {}
+  await closeOffscreenIfIdle();
+}
+
 async function start({ streamId, tabId, tabAudio, mic, format }) {
   const state = await getState();
-  if (state.recording) throw new Error('Запись уже идёт');
+  if (state.recording) throw appError('errAlreadyRecording');
 
   await ensureOffscreen();
   const res = await toOffscreen({ type: 'start', streamId, tabAudio, mic, format });
   if (res?.error) {
     await closeOffscreenIfIdle();
-    throw new Error(res.error);
+    throw res.error;
   }
 
   await setState({
@@ -67,25 +87,25 @@ async function start({ streamId, tabId, tabAudio, mic, format }) {
 async function stop() {
   try {
     const res = await toOffscreen({ type: 'stop' });
-    if (res?.error) throw new Error(res.error);
+    if (res?.error) throw res.error;
   } catch (e) {
-    // Offscreen-документ пропал (например, упал) — сбрасываем состояние.
+    // The offscreen document is gone (e.g. crashed) — reset the state.
     await setState(IDLE_STATE);
     throw e;
   }
-  // Состояние сбросится, когда offscreen пришлёт сообщение 'recorded'.
+  // The state is reset when the offscreen document sends 'recorded'.
 }
 
 async function toggle({ tabAudio, mic }) {
   const state = await getState();
   if (!state.recording) return {};
   const res = await toOffscreen({ type: 'toggle', tabAudio, mic });
-  if (res?.error) throw new Error(res.error);
+  if (res?.error) throw res.error;
   await setState({ ...state, tabAudio, mic: mic && !res.micError });
   return { micError: res.micError };
 }
 
-// Offscreen закончил запись (по кнопке «Стоп» или потому что вкладку закрыли).
+// The offscreen document finished recording (Stop was pressed or the tab was closed).
 async function recorded({ url, filename, error }) {
   await setState(error ? { ...IDLE_STATE, error } : IDLE_STATE);
   if (!url) {
@@ -96,17 +116,9 @@ async function recorded({ url, filename, error }) {
     const downloadId = await chrome.downloads.download({ url, filename, saveAs: false });
     await chrome.storage.session.set({ downloadId });
   } catch (e) {
-    await setState({ ...IDLE_STATE, error: `Не удалось сохранить файл: ${e.message || e}` });
+    await setState({ ...IDLE_STATE, error: appError('errSaveFailed', e?.message || String(e)) });
     await releaseOffscreen();
   }
-}
-
-// Освобождает Blob и временные файлы записи, затем закрывает offscreen-документ.
-async function releaseOffscreen() {
-  try {
-    await toOffscreen({ type: 'release' });
-  } catch {}
-  await closeOffscreenIfIdle();
 }
 
 const handlers = { start, stop, toggle, recorded };
@@ -117,13 +129,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!handler) return;
   handler(msg).then(
     (res) => sendResponse(res ?? {}),
-    (e) => sendResponse({ error: e?.message || String(e) }),
+    (e) => sendResponse({ error: toErrorPayload(e) }),
   );
   return true;
 });
 
-// Blob записи живёт в offscreen-документе, поэтому закрываем его только после
-// того, как файл полностью сохранён.
+// The recording Blob lives in the offscreen document, so it is closed only
+// after the file has been fully saved.
 chrome.downloads.onChanged.addListener(async (delta) => {
   const st = delta.state?.current;
   if (st !== 'complete' && st !== 'interrupted') return;

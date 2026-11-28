@@ -1,25 +1,36 @@
-// Offscreen-документ: захват вкладки, микширование звука и MediaRecorder.
-// Здесь доступен только chrome.runtime, поэтому файл сохраняет service worker.
+// Offscreen document: tab capture, audio mixing and MediaRecorder.
+// Only chrome.runtime is available here, so the service worker saves the file
+// and errors are reported as { key, detail } objects (key is a message name
+// from _locales) to be translated by the popup.
 
 const MIME_CANDIDATES = {
   mp4: ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4'],
   webm: ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'],
 };
 
-// Раз в столько миллисекунд накопленные в памяти данные сбрасываются на диск.
+// How often the data accumulated in memory is flushed to disk.
 const FLUSH_INTERVAL_MS = 5 * 60 * 1000;
 
 let session = null;
-// Готовые записи, которые ещё скачиваются: { url, dirName }.
+// Finished recordings that are still being downloaded: { url, dirName }.
 let pending = [];
 
-// --- Временные файлы (Origin Private File System) ---------------------------
-// Каждая запись пишется в свой каталог частями part-00000, part-00001, ...
-// Одна часть = данные за один интервал сброса. Отдельные части вместо одного
-// дописываемого файла — потому что createWritable() при дозаписи каждый раз
-// копирует весь существующий файл.
+function appError(key, detail) {
+  return { key, detail };
+}
 
-// Удаляет каталоги, оставшиеся от прошлых записей (например, после сбоя).
+function toErrorPayload(e) {
+  if (e?.key) return { key: e.key, detail: e.detail };
+  return { key: 'errUnknown', detail: e?.message || String(e) };
+}
+
+// --- Temporary files (Origin Private File System) ---------------------------
+// Each recording is written to its own directory as parts part-00000,
+// part-00001, ... One part holds the data of one flush interval. Separate parts
+// are used instead of a single appended file because createWritable() copies
+// the whole existing file on every append.
+
+// Removes directories left over from previous recordings (e.g. after a crash).
 async function removeStaleDirs(root) {
   for await (const name of root.keys()) {
     if (pending.some((p) => p.dirName === name)) continue;
@@ -35,8 +46,8 @@ async function createTempDir() {
     const dir = await root.getDirectoryHandle(dirName, { create: true });
     return { dir, dirName };
   } catch (e) {
-    // Диск недоступен — запись целиком останется в памяти.
-    console.warn('Временное хранилище недоступно:', e);
+    // Disk storage is unavailable — the whole recording stays in memory.
+    console.warn('Temporary storage is unavailable:', e);
     return { dir: null, dirName: null };
   }
 }
@@ -61,18 +72,20 @@ async function flushToDisk(s) {
     await writable.close();
     s.parts.push(handle);
   } catch (e) {
-    // Не удалось записать (например, кончилось место) — возвращаем данные
-    // в память в исходном порядке, следующая попытка запишет их снова.
-    console.warn('Не удалось сбросить запись на диск:', e);
+    // The write failed (e.g. out of disk space) — put the data back in memory
+    // in the original order; the next attempt will write it again.
+    console.warn('Failed to flush the recording to disk:', e);
     s.chunks = [...chunks, ...s.chunks];
   }
 }
 
-// Сбросы выполняются строго по очереди, чтобы части не перепутались.
+// Flushes run strictly one after another so that parts stay in order.
 function scheduleFlush(s) {
   s.flushChain = s.flushChain.then(() => flushToDisk(s));
   return s.flushChain;
 }
+
+// --- Recording ---------------------------------------------------------------
 
 function pickMimeType(format) {
   const order = format === 'mp4' ? ['mp4', 'webm'] : ['webm', 'mp4'];
@@ -93,8 +106,8 @@ function buildFilename(mimeType) {
   return `tab-recording-${stamp}.${ext}`;
 }
 
-// Включает/выключает микрофон. При выключении устройство освобождается,
-// чтобы погас системный индикатор записи. Возвращает текст ошибки или null.
+// Turns the microphone on or off. When turned off the device is released so
+// that the system recording indicator goes out. Returns an error or null.
 async function setMic(on) {
   const s = session;
   if (on && !s.micStream) {
@@ -102,8 +115,8 @@ async function setMic(on) {
       s.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (e) {
       return e.name === 'NotAllowedError'
-        ? 'Нет доступа к микрофону'
-        : `Микрофон недоступен: ${e.message || e.name}`;
+        ? appError('errMicDenied')
+        : appError('errMicUnavailable', e.message || e.name);
     }
     s.micSource = s.ctx.createMediaStreamSource(s.micStream);
     s.micSource.connect(s.dest);
@@ -117,7 +130,7 @@ async function setMic(on) {
 }
 
 async function start({ streamId, tabAudio, mic, format }) {
-  if (session) throw new Error('Запись уже идёт');
+  if (session) throw appError('errAlreadyRecording');
 
   const source = { chromeMediaSource: 'tab', chromeMediaSourceId: streamId };
   const tabStream = await navigator.mediaDevices.getUserMedia({
@@ -130,10 +143,10 @@ async function start({ streamId, tabAudio, mic, format }) {
   const dest = ctx.createMediaStreamDestination();
   const tabSource = ctx.createMediaStreamSource(tabStream);
 
-  // Захват глушит вкладку — возвращаем её звук в колонки.
+  // Capturing mutes the tab — route its audio back to the speakers.
   tabSource.connect(ctx.destination);
 
-  // В запись звук вкладки идёт через gain: 1 — пишем, 0 — нет.
+  // Tab audio reaches the recording through a gain node: 1 — recorded, 0 — not.
   const tabGain = ctx.createGain();
   tabGain.gain.value = tabAudio ? 1 : 0;
   tabSource.connect(tabGain).connect(dest);
@@ -145,8 +158,8 @@ async function start({ streamId, tabAudio, mic, format }) {
     tabGain,
     micStream: null,
     micSource: null,
-    chunks: [], // данные, ещё не сброшенные на диск
-    parts: [], // хэндлы уже записанных временных файлов
+    chunks: [], // data not yet flushed to disk
+    parts: [], // handles of the temporary files already written
     dir: null,
     dirName: null,
     flushChain: Promise.resolve(),
@@ -157,8 +170,8 @@ async function start({ streamId, tabAudio, mic, format }) {
 
   const micError = mic ? await setMic(true) : null;
 
-  // Аудиодорожка есть в файле всегда (при выключенных источниках — тишина),
-  // поэтому источники можно переключать прямо во время записи.
+  // The file always has an audio track (silence when all sources are off),
+  // which is what allows toggling the sources while recording.
   const recStream = new MediaStream([
     ...tabStream.getVideoTracks(),
     ...dest.stream.getAudioTracks(),
@@ -171,12 +184,12 @@ async function start({ streamId, tabAudio, mic, format }) {
     if (e.data.size > 0) s.chunks.push(e.data);
   };
   recorder.onerror = (e) => {
-    s.error = e.error?.message || 'Ошибка записи';
+    s.error = appError('errRecording', e.error?.message || '');
     stop();
   };
   recorder.onstop = () => finish(s);
 
-  // Вкладку закрыли или захват прервался — сохраняем то, что успели записать.
+  // The tab was closed or the capture was interrupted — save what we have.
   tabStream.getVideoTracks()[0].addEventListener('ended', () => stop());
 
   recorder.start(1000);
@@ -196,15 +209,15 @@ async function finish(s) {
   s.micStream?.getTracks().forEach((t) => t.stop());
   await s.ctx.close().catch(() => {});
   clearInterval(s.flushTimer);
-  await s.flushChain; // дожидаемся сброса, если он шёл в момент остановки
+  await s.flushChain; // wait for a flush that may be running at stop time
   session = null;
 
   const message = { target: 'background', type: 'recorded' };
   if (s.error) message.error = s.error;
 
   try {
-    // File из OPFS ссылается на данные на диске, поэтому итоговый Blob
-    // не загружает сброшенные части обратно в память.
+    // A File from OPFS references data on disk, so the final Blob does not
+    // load the flushed parts back into memory.
     const files = await Promise.all(s.parts.map((h) => h.getFile()));
     const pieces = [...files, ...s.chunks];
     if (pieces.length) {
@@ -214,22 +227,22 @@ async function finish(s) {
       message.url = url;
       message.filename = buildFilename(mimeType);
     } else if (!message.error) {
-      message.error = 'Запись пуста';
+      message.error = appError('errEmpty');
     }
   } catch (e) {
-    message.error = `Не удалось собрать запись: ${e.message || e}`;
+    message.error = appError('errAssemble', e.message || String(e));
   }
   if (!message.url) await removeTempDir(s.dirName);
   chrome.runtime.sendMessage(message);
 }
 
 async function toggle({ tabAudio, mic }) {
-  if (!session) throw new Error('Запись не идёт');
+  if (!session) throw appError('errNotRecording');
   session.tabGain.gain.value = tabAudio ? 1 : 0;
   return { micError: await setMic(mic) };
 }
 
-// Файл скачан — освобождаем Blob и удаляем временные файлы.
+// The file has been downloaded — release the Blob and delete the temporary files.
 async function release() {
   const done = pending;
   pending = [];
@@ -243,7 +256,7 @@ const handlers = {
   start,
   toggle,
   stop: async () => {
-    if (!session) throw new Error('Запись не идёт');
+    if (!session) throw appError('errNotRecording');
     stop();
   },
   release,
@@ -255,7 +268,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!handler) return;
   handler(msg).then(
     (res) => sendResponse(res ?? {}),
-    (e) => sendResponse({ error: e?.message || String(e) }),
+    (e) => sendResponse({ error: toErrorPayload(e) }),
   );
   return true;
 });

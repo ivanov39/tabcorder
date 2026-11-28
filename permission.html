@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ru">
+<html>
 <head>
   <meta charset="utf-8">
-  <title>Tab Recorder — доступ к микрофону</title>
+  <title data-i18n="permTitle">Tabcorder</title>
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -24,9 +24,10 @@
   </style>
 </head>
 <body>
-  <h1>Доступ к микрофону</h1>
-  <p id="message">Разрешите расширению использовать микрофон в появившемся запросе браузера.</p>
-  <button id="retry" hidden>Запросить ещё раз</button>
+  <h1 data-i18n="permHeading"></h1>
+  <p id="message"></p>
+  <button id="retry" data-i18n="permRetry" hidden></button>
+  <script src="i18n.js"></script>
   <script src="permission.js"></script>
 </body>
 </html>

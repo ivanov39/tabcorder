@@ -1,0 +1,23 @@
+# IDE and editors
+.idea/
+.vscode/
+*.iml
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build artifacts: packed extension and its signing key
+*.zip
+*.crx
+*.pem
+dist/
+
+# Dependencies and logs (in case tooling is added later)
+node_modules/
+*.log
+
+# Local Claude Code settings
+.claude/settings.local.json

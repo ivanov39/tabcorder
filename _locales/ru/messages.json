@@ -1,0 +1,41 @@
+{
+  "extName": { "message": "Tabcorder — запись видео с экрана вкладки со звуком и микрофоном" },
+  "extShortName": { "message": "Tabcorder" },
+  "extDescription": {
+    "message": "Запись видео вкладки, её звука и микрофона. Работает и при переключении на другие вкладки."
+  },
+
+  "popupTitle": { "message": "Запись вкладки" },
+  "optTabAudio": { "message": "Звук вкладки" },
+  "optMic": { "message": "Микрофон" },
+  "optFormat": { "message": "Формат" },
+  "statusReady": { "message": "Готово к записи" },
+  "statusRecording": { "message": "Идёт запись — $1" },
+  "btnStart": { "message": "Начать запись" },
+  "btnStop": { "message": "Остановить и сохранить" },
+  "noteWithoutMic": { "message": "Запись идёт без микрофона." },
+
+  "permTitle": { "message": "Tabcorder — доступ к микрофону" },
+  "permHeading": { "message": "Доступ к микрофону" },
+  "permPrompt": { "message": "Разрешите расширению использовать микрофон в появившемся запросе браузера." },
+  "permGranted": {
+    "message": "Доступ выдан. Закройте эту страницу, вернитесь на нужную вкладку и начните запись."
+  },
+  "permNotFound": { "message": "Микрофон не найден. Подключите его и повторите попытку." },
+  "permDenied": {
+    "message": "Доступ к микрофону не выдан. Если запрос не появляется, разрешите микрофон через значок слева от адресной строки и повторите попытку."
+  },
+  "permRetry": { "message": "Запросить ещё раз" },
+
+  "errAlreadyRecording": { "message": "Запись уже идёт" },
+  "errNotRecording": { "message": "Запись не идёт" },
+  "errMicDenied": { "message": "Нет доступа к микрофону." },
+  "errMicUnavailable": { "message": "Микрофон недоступен: $1." },
+  "errRecording": { "message": "Ошибка записи. $1" },
+  "errEmpty": { "message": "Запись пуста" },
+  "errAssemble": { "message": "Не удалось собрать запись: $1" },
+  "errSaveFailed": { "message": "Не удалось сохранить файл: $1" },
+  "errNoActiveTab": { "message": "Не найдена активная вкладка" },
+  "errCannotCapture": { "message": "Эту вкладку записать нельзя: $1" },
+  "errUnknown": { "message": "Ошибка: $1" }
+}

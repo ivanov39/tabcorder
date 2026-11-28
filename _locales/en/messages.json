@@ -1,0 +1,41 @@
+{
+  "extName": { "message": "Tabcorder — Tab Screen Video Recorder with Audio & Mic" },
+  "extShortName": { "message": "Tabcorder" },
+  "extDescription": {
+    "message": "Records tab video, tab audio and the microphone. Keeps recording when you switch to other tabs."
+  },
+
+  "popupTitle": { "message": "Tab recording" },
+  "optTabAudio": { "message": "Tab audio" },
+  "optMic": { "message": "Microphone" },
+  "optFormat": { "message": "Format" },
+  "statusReady": { "message": "Ready to record" },
+  "statusRecording": { "message": "Recording — $1" },
+  "btnStart": { "message": "Start recording" },
+  "btnStop": { "message": "Stop and save" },
+  "noteWithoutMic": { "message": "Recording continues without the microphone." },
+
+  "permTitle": { "message": "Tabcorder — microphone access" },
+  "permHeading": { "message": "Microphone access" },
+  "permPrompt": { "message": "Allow the extension to use the microphone in the browser prompt." },
+  "permGranted": {
+    "message": "Access granted. Close this page, go back to the tab you want to record and start recording."
+  },
+  "permNotFound": { "message": "No microphone found. Connect one and try again." },
+  "permDenied": {
+    "message": "Microphone access was not granted. If the prompt does not appear, allow the microphone via the icon to the left of the address bar and try again."
+  },
+  "permRetry": { "message": "Ask again" },
+
+  "errAlreadyRecording": { "message": "Recording is already in progress" },
+  "errNotRecording": { "message": "No recording in progress" },
+  "errMicDenied": { "message": "No access to the microphone." },
+  "errMicUnavailable": { "message": "Microphone unavailable: $1." },
+  "errRecording": { "message": "Recording failed. $1" },
+  "errEmpty": { "message": "The recording is empty" },
+  "errAssemble": { "message": "Could not assemble the recording: $1" },
+  "errSaveFailed": { "message": "Could not save the file: $1" },
+  "errNoActiveTab": { "message": "No active tab found" },
+  "errCannotCapture": { "message": "This tab cannot be recorded: $1" },
+  "errUnknown": { "message": "Error: $1" }
+}

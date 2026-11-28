@@ -6,7 +6,7 @@ const actionEl = $('action');
 const statusTextEl = $('statusText');
 const errorEl = $('error');
 
-const DEFAULT_PREFS = { tabAudio: true, mic: false, format: 'webm' };
+const DEFAULT_PREFS = { tabAudio: true, mic: false, format: 'mp4' };
 
 let state = { recording: false };
 let timer = null;
@@ -15,8 +15,8 @@ function toBackground(message) {
   return chrome.runtime.sendMessage({ ...message, target: 'background' });
 }
 
-function showError(text) {
-  errorEl.textContent = text || '';
+function showError(err) {
+  errorEl.textContent = formatError(err);
 }
 
 function formatElapsed(ms) {
@@ -30,7 +30,7 @@ function formatElapsed(ms) {
 
 function render() {
   document.body.classList.toggle('recording', state.recording);
-  actionEl.textContent = state.recording ? 'Остановить и сохранить' : 'Начать запись';
+  actionEl.textContent = t(state.recording ? 'btnStop' : 'btnStart');
   formatEl.disabled = state.recording;
 
   clearInterval(timer);
@@ -38,12 +38,14 @@ function render() {
     tabAudioEl.checked = state.tabAudio;
     micEl.checked = state.mic;
     const tick = () => {
-      statusTextEl.textContent = `Идёт запись — ${formatElapsed(Date.now() - state.startedAt)}`;
+      statusTextEl.textContent = t('statusRecording', [
+        formatElapsed(Date.now() - state.startedAt),
+      ]);
     };
     tick();
     timer = setInterval(tick, 500);
   } else {
-    statusTextEl.textContent = 'Готово к записи';
+    statusTextEl.textContent = t('statusReady');
     if (state.error) showError(state.error);
   }
 }
@@ -52,8 +54,8 @@ function readPrefs() {
   return { tabAudio: tabAudioEl.checked, mic: micEl.checked, format: formatEl.value };
 }
 
-// Offscreen-документ не может показать запрос разрешения, поэтому доступ
-// к микрофону выдаётся один раз на отдельной странице расширения.
+// The offscreen document cannot show a permission prompt, so microphone access
+// is granted once on a separate extension page.
 async function ensureMicPermission() {
   const status = await navigator.permissions.query({ name: 'microphone' });
   if (status.state === 'granted') return true;
@@ -61,8 +63,22 @@ async function ensureMicPermission() {
   return false;
 }
 
+// While recording, opening the popup brings the recorded tab to the front.
+// Within the same window the popup stays open; focusing another window closes it.
+async function focusRecordedTab() {
+  if (!state.recording || state.tabId == null) return;
+  try {
+    const tab = await chrome.tabs.get(state.tabId);
+    if (!tab.active) await chrome.tabs.update(tab.id, { active: true });
+    const win = await chrome.windows.getCurrent();
+    if (tab.windowId !== win.id) await chrome.windows.update(tab.windowId, { focused: true });
+  } catch {
+    // The recorded tab no longer exists — nothing to switch to.
+  }
+}
+
 async function onOptionChange(e) {
-  showError('');
+  showError(null);
   if (e.target === micEl && micEl.checked && !(await ensureMicPermission())) {
     micEl.checked = false;
   }
@@ -71,8 +87,7 @@ async function onOptionChange(e) {
 
   if (state.recording && e.target !== formatEl) {
     const res = await toBackground({ type: 'toggle', tabAudio: prefs.tabAudio, mic: prefs.mic });
-    if (res?.error) showError(res.error);
-    else if (res?.micError) showError(res.micError);
+    showError(res?.error || res?.micError);
   }
 }
 
@@ -81,38 +96,42 @@ async function startRecording() {
   if (prefs.mic && !(await ensureMicPermission())) return;
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab) throw new Error('Не найдена активная вкладка');
+  if (!tab) throw { key: 'errNoActiveTab' };
 
   let streamId;
   try {
     streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
   } catch (e) {
-    throw new Error(`Эту вкладку записать нельзя: ${e.message}`);
+    throw { key: 'errCannotCapture', detail: e.message };
   }
 
   const res = await toBackground({ type: 'start', streamId, tabId: tab.id, ...prefs });
-  if (res?.error) throw new Error(res.error);
-  if (res?.micError) showError(`${res.micError}. Запись идёт без микрофона.`);
+  if (res?.error) throw res.error;
+  if (res?.micError) {
+    showError(`${formatError(res.micError)} ${t('noteWithoutMic')}`);
+  }
 }
 
 async function onActionClick() {
-  showError('');
+  showError(null);
   actionEl.disabled = true;
   try {
     if (state.recording) {
       const res = await toBackground({ type: 'stop' });
-      if (res?.error) throw new Error(res.error);
+      if (res?.error) throw res.error;
     } else {
       await startRecording();
     }
   } catch (e) {
-    showError(e.message || String(e));
+    showError(e);
   } finally {
     actionEl.disabled = false;
   }
 }
 
 async function init() {
+  localizePage();
+
   const [{ prefs }, { state: saved }] = await Promise.all([
     chrome.storage.local.get('prefs'),
     chrome.storage.session.get('state'),
@@ -123,6 +142,7 @@ async function init() {
   formatEl.value = p.format;
   if (saved) state = saved;
   render();
+  focusRecordedTab();
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'session' && changes.state) {

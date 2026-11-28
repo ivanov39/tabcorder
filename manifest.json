@@ -1,27 +1,29 @@
 {
   "manifest_version": 3,
-  "name": "Tab Recorder",
-  "version": "1.0.0",
-  "description": "Запись видео вкладки, её звука и микрофона. Работает и при переключении на другие вкладки.",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
+  "version": "1.1.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "minimum_chrome_version": "116",
   "permissions": ["tabCapture", "offscreen", "storage", "downloads", "activeTab"],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Tab Recorder",
+    "default_title": "__MSG_extShortName__",
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "icons/icon16.png",
-      "32": "icons/icon32.png",
-      "48": "icons/icon48.png",
-      "128": "icons/icon128.png"
+      "16": "icons/tabcorder-16.png",
+      "32": "icons/tabcorder-32.png",
+      "48": "icons/tabcorder-48.png",
+      "128": "icons/tabcorder-128.png"
     }
   },
   "icons": {
-    "16": "icons/icon16.png",
-    "32": "icons/icon32.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
+    "16": "icons/tabcorder-16.png",
+    "32": "icons/tabcorder-32.png",
+    "48": "icons/tabcorder-48.png",
+    "128": "icons/tabcorder-128.png"
   }
 }
