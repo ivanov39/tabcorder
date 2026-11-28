@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Tab Recorder — доступ к микрофону</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      max-width: 520px;
+      margin: 80px auto;
+      padding: 0 20px;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    button {
+      padding: 9px 16px;
+      font: inherit;
+      color: #fff;
+      background: #1a73e8;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Доступ к микрофону</h1>
+  <p id="message">Разрешите расширению использовать микрофон в появившемся запросе браузера.</p>
+  <button id="retry" hidden>Запросить ещё раз</button>
+  <script src="permission.js"></script>
+</body>
+</html>

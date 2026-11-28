@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      width: 260px;
+      margin: 0;
+      padding: 14px;
+      font: 14px/1.4 system-ui, sans-serif;
+    }
+    h1 { font-size: 15px; margin: 0 0 10px; }
+    label.row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+      cursor: pointer;
+    }
+    .format {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0 2px;
+    }
+    select { font: inherit; }
+    #status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0;
+      min-height: 20px;
+      font-variant-numeric: tabular-nums;
+    }
+    #dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #9aa0a6;
+    }
+    .recording #dot {
+      background: #d93025;
+      animation: blink 1.2s infinite;
+    }
+    @keyframes blink { 50% { opacity: 0.25; } }
+    button {
+      width: 100%;
+      padding: 9px;
+      font: inherit;
+      font-weight: 600;
+      color: #fff;
+      background: #1a73e8;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .recording button { background: #d93025; }
+    button:disabled { opacity: 0.6; cursor: default; }
+    #error {
+      margin-top: 8px;
+      color: #d93025;
+      font-size: 12px;
+    }
+    #error:empty { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Запись вкладки</h1>
+
+  <label class="row"><input type="checkbox" id="tabAudio"> Звук вкладки</label>
+  <label class="row"><input type="checkbox" id="mic"> Микрофон</label>
+  <div class="format">
+    <label for="format">Формат</label>
+    <select id="format">
+      <option value="webm">WebM</option>
+      <option value="mp4">MP4</option>
+    </select>
+  </div>
+
+  <div id="status"><span id="dot"></span><span id="statusText"></span></div>
+  <button id="action"></button>
+  <div id="error"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
