@@ -126,12 +126,6 @@ Used to save the finished recording as a video file to the user's downloads fold
 Stores the user's settings (tab audio on/off, microphone on/off, file format) in chrome.storage.local and the current recording status (recording flag, start time) in chrome.storage.session so that the popup can show the correct state. No other data is stored.
 ```
 
-**activeTab** (только если разрешение останется в манифесте)
-
-```text
-Grants temporary access to the tab on which the user clicked the extension icon, so that this tab — and only this tab — can be captured for recording.
-```
-
 ### Remote code
 
 Выбрать **No, I am not using remote code**. Весь код находится в пакете расширения.
