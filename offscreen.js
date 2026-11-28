@@ -6,8 +6,73 @@ const MIME_CANDIDATES = {
   webm: ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'],
 };
 
+// Раз в столько миллисекунд накопленные в памяти данные сбрасываются на диск.
+const FLUSH_INTERVAL_MS = 5 * 60 * 1000;
+
 let session = null;
-let lastBlobUrl = null;
+// Готовые записи, которые ещё скачиваются: { url, dirName }.
+let pending = [];
+
+// --- Временные файлы (Origin Private File System) ---------------------------
+// Каждая запись пишется в свой каталог частями part-00000, part-00001, ...
+// Одна часть = данные за один интервал сброса. Отдельные части вместо одного
+// дописываемого файла — потому что createWritable() при дозаписи каждый раз
+// копирует весь существующий файл.
+
+// Удаляет каталоги, оставшиеся от прошлых записей (например, после сбоя).
+async function removeStaleDirs(root) {
+  for await (const name of root.keys()) {
+    if (pending.some((p) => p.dirName === name)) continue;
+    await root.removeEntry(name, { recursive: true }).catch(() => {});
+  }
+}
+
+async function createTempDir() {
+  try {
+    const root = await navigator.storage.getDirectory();
+    await removeStaleDirs(root);
+    const dirName = `rec-${Date.now()}`;
+    const dir = await root.getDirectoryHandle(dirName, { create: true });
+    return { dir, dirName };
+  } catch (e) {
+    // Диск недоступен — запись целиком останется в памяти.
+    console.warn('Временное хранилище недоступно:', e);
+    return { dir: null, dirName: null };
+  }
+}
+
+async function removeTempDir(dirName) {
+  if (!dirName) return;
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry(dirName, { recursive: true });
+  } catch {}
+}
+
+async function flushToDisk(s) {
+  if (!s.dir || !s.chunks.length) return;
+  const chunks = s.chunks;
+  s.chunks = [];
+  try {
+    const name = `part-${String(s.parts.length).padStart(5, '0')}`;
+    const handle = await s.dir.getFileHandle(name, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(new Blob(chunks));
+    await writable.close();
+    s.parts.push(handle);
+  } catch (e) {
+    // Не удалось записать (например, кончилось место) — возвращаем данные
+    // в память в исходном порядке, следующая попытка запишет их снова.
+    console.warn('Не удалось сбросить запись на диск:', e);
+    s.chunks = [...chunks, ...s.chunks];
+  }
+}
+
+// Сбросы выполняются строго по очереди, чтобы части не перепутались.
+function scheduleFlush(s) {
+  s.flushChain = s.flushChain.then(() => flushToDisk(s));
+  return s.flushChain;
+}
 
 function pickMimeType(format) {
   const order = format === 'mp4' ? ['mp4', 'webm'] : ['webm', 'mp4'];
@@ -73,8 +138,22 @@ async function start({ streamId, tabAudio, mic, format }) {
   tabGain.gain.value = tabAudio ? 1 : 0;
   tabSource.connect(tabGain).connect(dest);
 
-  session = { ctx, dest, tabStream, tabGain, micStream: null, micSource: null, chunks: [] };
+  session = {
+    ctx,
+    dest,
+    tabStream,
+    tabGain,
+    micStream: null,
+    micSource: null,
+    chunks: [], // данные, ещё не сброшенные на диск
+    parts: [], // хэндлы уже записанных временных файлов
+    dir: null,
+    dirName: null,
+    flushChain: Promise.resolve(),
+    flushTimer: null,
+  };
   const s = session;
+  Object.assign(s, await createTempDir());
 
   const micError = mic ? await setMic(true) : null;
 
@@ -101,6 +180,7 @@ async function start({ streamId, tabAudio, mic, format }) {
   tabStream.getVideoTracks()[0].addEventListener('ended', () => stop());
 
   recorder.start(1000);
+  s.flushTimer = setInterval(() => scheduleFlush(s), FLUSH_INTERVAL_MS);
   return { micError };
 }
 
@@ -115,20 +195,31 @@ async function finish(s) {
   s.tabStream.getTracks().forEach((t) => t.stop());
   s.micStream?.getTracks().forEach((t) => t.stop());
   await s.ctx.close().catch(() => {});
+  clearInterval(s.flushTimer);
+  await s.flushChain; // дожидаемся сброса, если он шёл в момент остановки
   session = null;
 
   const message = { target: 'background', type: 'recorded' };
   if (s.error) message.error = s.error;
 
-  if (s.chunks.length) {
-    const blob = new Blob(s.chunks, { type: mimeType.split(';')[0] });
-    if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
-    lastBlobUrl = URL.createObjectURL(blob);
-    message.url = lastBlobUrl;
-    message.filename = buildFilename(mimeType);
-  } else if (!message.error) {
-    message.error = 'Запись пуста';
+  try {
+    // File из OPFS ссылается на данные на диске, поэтому итоговый Blob
+    // не загружает сброшенные части обратно в память.
+    const files = await Promise.all(s.parts.map((h) => h.getFile()));
+    const pieces = [...files, ...s.chunks];
+    if (pieces.length) {
+      const blob = new Blob(pieces, { type: mimeType.split(';')[0] });
+      const url = URL.createObjectURL(blob);
+      pending.push({ url, dirName: s.dirName });
+      message.url = url;
+      message.filename = buildFilename(mimeType);
+    } else if (!message.error) {
+      message.error = 'Запись пуста';
+    }
+  } catch (e) {
+    message.error = `Не удалось собрать запись: ${e.message || e}`;
   }
+  if (!message.url) await removeTempDir(s.dirName);
   chrome.runtime.sendMessage(message);
 }
 
@@ -138,9 +229,14 @@ async function toggle({ tabAudio, mic }) {
   return { micError: await setMic(mic) };
 }
 
-function release() {
-  if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
-  lastBlobUrl = null;
+// Файл скачан — освобождаем Blob и удаляем временные файлы.
+async function release() {
+  const done = pending;
+  pending = [];
+  for (const { url, dirName } of done) {
+    URL.revokeObjectURL(url);
+    await removeTempDir(dirName);
+  }
 }
 
 const handlers = {
@@ -150,7 +246,7 @@ const handlers = {
     if (!session) throw new Error('Запись не идёт');
     stop();
   },
-  release: async () => release(),
+  release,
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

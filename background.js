@@ -92,8 +92,21 @@ async function recorded({ url, filename, error }) {
     await closeOffscreenIfIdle();
     return;
   }
-  const downloadId = await chrome.downloads.download({ url, filename, saveAs: false });
-  await chrome.storage.session.set({ downloadId });
+  try {
+    const downloadId = await chrome.downloads.download({ url, filename, saveAs: false });
+    await chrome.storage.session.set({ downloadId });
+  } catch (e) {
+    await setState({ ...IDLE_STATE, error: `Не удалось сохранить файл: ${e.message || e}` });
+    await releaseOffscreen();
+  }
+}
+
+// Освобождает Blob и временные файлы записи, затем закрывает offscreen-документ.
+async function releaseOffscreen() {
+  try {
+    await toOffscreen({ type: 'release' });
+  } catch {}
+  await closeOffscreenIfIdle();
 }
 
 const handlers = { start, stop, toggle, recorded };
@@ -117,8 +130,5 @@ chrome.downloads.onChanged.addListener(async (delta) => {
   const { downloadId } = await chrome.storage.session.get('downloadId');
   if (delta.id !== downloadId) return;
   await chrome.storage.session.remove('downloadId');
-  try {
-    await toOffscreen({ type: 'release' });
-  } catch {}
-  await closeOffscreenIfIdle();
+  await releaseOffscreen();
 });
